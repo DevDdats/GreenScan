@@ -1,0 +1,160 @@
+# GreenScan - Git Ignore Configuration
+# Root level gitignore for all subprojects
+
+# ============================================
+# Dependencies
+# ============================================
+**/node_modules/
+**/.pnp
+**/.pnp.*
+**/.yarn/*
+!**/.yarn/patches
+!**/.yarn/plugins
+!**/.yarn/releases
+!**/.yarn/versions
+
+# Python virtual environment (untuk backend)
+**/venv/
+**/.venv/
+**/env/
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/*.pyd
+
+# ============================================
+# Build & Output
+# ============================================
+# Next.js (frontend)
+**/.next/
+**/out/
+**/build/
+*.tsbuildinfo
+**/next-env.d.ts
+
+# Production builds
+**/dist/
+
+# ============================================
+# Environment Variables & Secrets
+# ============================================
+# Local environment files (NEVER commit)
+**/.env.local
+**/.env.*.local
+**/.env.development.local
+**/.env.test.local
+**/.env.production.local
+
+# Allow example files (ALWAYS commit)
+!**/.env.example
+!**/.env.*.example
+
+# Firebase service account keys (NEVER commit)
+**/*serviceAccount*.json
+**/*service-account*.json
+**/*firebase-adminsdk*.json
+**/service-account.json
+**/firebase-key*.json
+
+# Private keys and certificates
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+
+# ============================================
+# Testing
+# ============================================
+**/coverage/
+**/.nyc_output/
+**/test-results/
+
+# ============================================
+# Logs & Debug
+# ============================================
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+**/logs/
+**/*.log
+
+# ============================================
+# IDE & OS Files
+# ============================================
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+*.stackdump
+[Dd]esktop.ini
+
+# VS Code
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+
+# JetBrains IDEs
+.idea/
+*.iml
+*.iws
+
+# ============================================
+# Platform Specific
+# ============================================
+# Vercel
+.vercel/
+
+# Firebase
+.firebase/
+**/firebase-debug.log
+**/.firebaserc
+
+# ============================================
+# Temporary Files
+# ============================================
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+.cache/
+
+# ============================================
+# DO NOT IGNORE (Explicitly Allow)
+# ============================================
+# Package managers
+!**/package.json
+!**/package-lock.json
+!**/yarn.lock
+!**/pnpm-lock.yaml
+
+# Documentation
+!**/*.md
+!**/README*
+!**/CHANGELOG*
+!**/LICENSE*
+
+# Configuration examples
+!**/.env.example
+!**/tsconfig.json
+!**/next.config.*
+!**/tailwind.config.*
+!**/eslint.config.*
+
+# Source code
+!**/*.ts
+!**/*.tsx
+!**/*.js
+!**/*.jsx
+!**/*.py
+!**/*.css
+!**/*.html
