@@ -1,4 +1,4 @@
-import { CheckCircle2, AlertTriangle, AlertCircle } from "lucide-react";
+import { CheckCircle2, AlertTriangle, AlertCircle, HelpCircle } from "lucide-react";
 import { SensorMode } from "@/types/sensor";
 
 interface StatusOverviewProps {
@@ -25,6 +25,12 @@ const modeStyles = {
     badge: "bg-rose-100 text-rose-700",
     text: "text-rose-700",
     icon: AlertCircle,
+  },
+  UNKNOWN: {
+    banner: "border-slate-200 bg-slate-50",
+    badge: "bg-slate-100 text-slate-700",
+    text: "text-slate-700",
+    icon: HelpCircle,
   },
 };
 

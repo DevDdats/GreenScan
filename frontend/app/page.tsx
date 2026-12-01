@@ -1,15 +1,16 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import { User } from "firebase/auth";
 import {
-  SensorMode,
   SensorData,
   ConnectionStatus,
   DataSource,
 } from "@/types/sensor";
-import { isFirebaseConfigured } from "@/lib/firebase/client";
+import { isFirebaseConfigured, onAuthStateChange, signOut } from "@/lib/firebase/client";
 import { subscribeToSensorData } from "@/lib/firebase/greenscan";
 
+import LoginPage from "@/components/LoginPage";
 import Header from "@/components/Header";
 import StatusOverview from "@/components/StatusOverview";
 import CapacityCard from "@/components/CapacityCard";
@@ -17,8 +18,9 @@ import GasCard from "@/components/GasCard";
 import InformationPanel from "@/components/InformationPanel";
 import SimulationPanel from "@/components/SimulationPanel";
 
-// Data simulasi untuk mode demo
-const simulationData: Record<SensorMode, SensorData> = {
+// Data simulasi untuk mode demo (3 mode saja, tidak termasuk UNKNOWN)
+type SimulationMode = "SAFE" | "WARNING" | "DANGER";
+const simulationData: Record<SimulationMode, SensorData> = {
   SAFE: {
     capacityPercent: 30,
     methanePpm: 140,
@@ -79,6 +81,19 @@ const modeMetadata = {
     gasDescription:
       "Indikator gas mencapai kondisi bahaya. Segera lakukan pemeriksaan.",
   },
+  UNKNOWN: {
+    title: "MODE BELUM TERSEDIA",
+    status: "NETRAL",
+    description:
+      "Perangkat belum mengirimkan status mode. Data sensor tetap ditampilkan.",
+    capacityTitle: "Data Kapasitas",
+    capacityDescription:
+      "Ambang kapasitas belum dikonfigurasi. Nilai sensor ditampilkan apa adanya.",
+    gasStatus: "DATA MENTAH",
+    gasTitle: "Data Gas Metana",
+    gasDescription:
+      "Ambang gas metana belum dikalibrasi. Nilai sensor ditampilkan apa adanya.",
+  },
 };
 
 export default function Home() {
@@ -86,56 +101,145 @@ export default function Home() {
   const firebaseConfigured = useMemo(() => isFirebaseConfigured(), []);
   const initialDataSource: DataSource = firebaseConfigured ? "FIREBASE" : "DEMO";
 
+  // Auth state - initialize based on Firebase config
+  const [user, setUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(firebaseConfigured);
+
+  // Data state
   const [dataSource] = useState<DataSource>(initialDataSource);
   const [connectionStatus, setConnectionStatus] =
     useState<ConnectionStatus>(initialDataSource === "DEMO" ? "DEMO" : "DISCONNECTED");
   const [firebaseSensorData, setFirebaseSensorData] = useState<SensorData | null>(null);
-  const [simulationMode, setSimulationMode] = useState<SensorMode>("SAFE");
+  const [simulationMode, setSimulationMode] = useState<SimulationMode>("SAFE");
 
-  // Setup Firebase connection saat komponen dimount
+  // Setup auth state listener
   useEffect(() => {
-    // Cek apakah Firebase sudah dikonfigurasi
     if (!firebaseConfigured) {
-      console.log("Firebase not configured, using demo mode");
       return;
     }
 
-    // Jika Firebase dikonfigurasi, subscribe ke data
-    console.log("Connecting to Firebase...");
+    console.log("[Page] Setting up auth state listener");
 
-    const unsubscribe = subscribeToSensorData(
-      (data) => {
-        setFirebaseSensorData(data);
-      },
-      (status) => {
-        setConnectionStatus(status);
-      }
-    );
+    const unsubscribe = onAuthStateChange((currentUser) => {
+      console.log("[Page] Auth state changed:", {
+        authenticated: !!currentUser,
+        uid: currentUser?.uid,
+        email: currentUser?.email,
+      });
+      setUser(currentUser);
+      setAuthLoading(false);
+    });
 
-    // Cleanup listener saat komponen unmount
     return () => {
+      console.log("[Page] Cleaning up auth state listener");
       unsubscribe();
     };
   }, [firebaseConfigured]);
 
+  // Setup Firebase connection saat komponen dimount dan user sudah login
+  useEffect(() => {
+    // Cek apakah Firebase sudah dikonfigurasi dan user sudah login
+    if (!firebaseConfigured || !user) {
+      console.log("[Page] Firebase subscription skipped:", {
+        firebaseConfigured,
+        userAuthenticated: !!user,
+        userUid: user?.uid || "N/A"
+      });
+      return;
+    }
+
+    // Jika Firebase dikonfigurasi dan user sudah login, subscribe ke data
+    console.log("[Page] Initializing Firebase subscription for user:", {
+      uid: user.uid,
+      email: user.email,
+      displayName: user.displayName
+    });
+
+    const unsubscribe = subscribeToSensorData(
+      (data) => {
+        console.log("🔥 [Page] Firebase data callback triggered:", data);
+        setFirebaseSensorData(data);
+      },
+      (status) => {
+        console.log("📡 [Page] Firebase status callback triggered:", status);
+        setConnectionStatus(status);
+      }
+    );
+
+    // Cleanup listener saat komponen unmount atau user logout
+    return () => {
+      console.log("[Page] Cleaning up Firebase subscription");
+      unsubscribe();
+    };
+  }, [firebaseConfigured, user]);
+
+  // Handle logout
+  const handleLogout = async () => {
+    try {
+      await signOut();
+      setUser(null);
+      setFirebaseSensorData(null);
+      setConnectionStatus("DISCONNECTED");
+    } catch (error) {
+      console.error("Logout error:", error);
+    }
+  };
+
   // Tentukan data yang akan ditampilkan
   const sensorData = useMemo(() => {
     if (dataSource === "FIREBASE" && firebaseSensorData) {
+      console.log("📱 [Page] Using Firebase data:", firebaseSensorData);
       return firebaseSensorData;
     }
     // Fallback ke simulasi
+    console.log("🎮 [Page] Using simulation data:", simulationMode);
     return simulationData[simulationMode];
   }, [dataSource, firebaseSensorData, simulationMode]);
 
-  // Gunakan data aktual atau fallback ke SAFE
+  // Gunakan data aktual dengan fallback yang aman
   const currentMode = sensorData.mode;
-  const metadata = modeMetadata[currentMode];
+  
+  // Pastikan metadata tersedia dengan fallback ke UNKNOWN jika tidak ditemukan
+  const metadata = modeMetadata[currentMode] || modeMetadata.UNKNOWN;
+  
+  // Log untuk debugging
+  useEffect(() => {
+    console.log("🎨 [Page] Current display state:", {
+      mode: currentMode,
+      capacity: sensorData.capacityPercent,
+      gas: sensorData.methanePpm,
+      dataSource,
+      hasFirebaseData: !!firebaseSensorData,
+      metadataTitle: metadata.title
+    });
+  }, [currentMode, sensorData, dataSource, firebaseSensorData, metadata]);
+
+  // Show loading while checking auth
+  if (authLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+        <div className="text-center">
+          <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-4 border-slate-200 border-t-emerald-600" />
+          <p className="text-sm text-slate-600">Memuat...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Show login page if Firebase configured but user not logged in
+  if (firebaseConfigured && !user) {
+    return <LoginPage onLoginSuccess={() => {}} />;
+  }
 
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900">
       <div className="mx-auto max-w-5xl space-y-5">
         {/* HEADER */}
-        <Header connectionStatus={connectionStatus} />
+        <Header 
+          connectionStatus={connectionStatus} 
+          user={user}
+          onLogout={handleLogout}
+        />
 
         {/* STATUS KESELURUHAN */}
         <StatusOverview
@@ -171,7 +275,7 @@ export default function Home() {
         {/* SIMULASI */}
         <SimulationPanel
           currentMode={simulationMode}
-          onModeChange={setSimulationMode}
+          onModeChange={(mode) => setSimulationMode(mode as SimulationMode)}
           disabled={dataSource === "FIREBASE"}
         />
 

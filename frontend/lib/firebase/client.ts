@@ -2,8 +2,11 @@ import { initializeApp, getApps, FirebaseApp } from "firebase/app";
 import { getDatabase, Database } from "firebase/database";
 import {
   getAuth,
-  signInAnonymously,
+  signInWithPopup,
+  GoogleAuthProvider,
+  signOut as firebaseSignOut,
   Auth,
+  User,
   onAuthStateChanged,
 } from "firebase/auth";
 
@@ -18,8 +21,7 @@ const firebaseConfig = {
 let app: FirebaseApp | undefined;
 let database: Database | undefined;
 let auth: Auth | undefined;
-let authInitialized = false;
-let authPromise: Promise<void> | null = null;
+let googleProvider: GoogleAuthProvider | undefined;
 
 /**
  * Menginisialisasi Firebase App
@@ -74,61 +76,88 @@ export function getFirebaseAuth(): Auth | null {
 }
 
 /**
- * Inisialisasi Anonymous Authentication
- * Diperlukan untuk membaca Realtime Database dengan Security Rules
- * 
- * @returns Promise yang resolve ketika autentikasi berhasil
+ * Mendapatkan Google Auth Provider
  */
-export async function initializeAuth(): Promise<void> {
-  // Jika sudah diinisialisasi, return existing promise atau resolve langsung
-  if (authInitialized) {
-    return Promise.resolve();
+function getGoogleProvider(): GoogleAuthProvider {
+  if (!googleProvider) {
+    googleProvider = new GoogleAuthProvider();
+    // Optional: Add scopes if needed
+    // googleProvider.addScope('profile');
+    // googleProvider.addScope('email');
+  }
+  return googleProvider;
+}
+
+/**
+ * Sign in dengan Google
+ * 
+ * @returns Promise dengan User object jika berhasil
+ */
+export async function signInWithGoogle(): Promise<User> {
+  const firebaseAuth = getFirebaseAuth();
+
+  if (!firebaseAuth) {
+    throw new Error("Firebase Auth not available");
   }
 
-  if (authPromise) {
-    return authPromise;
-  }
-
-  authPromise = new Promise<void>((resolve, reject) => {
-    const firebaseAuth = getFirebaseAuth();
-
-    if (!firebaseAuth) {
-      reject(new Error("Firebase Auth not available"));
-      return;
+  try {
+    const provider = getGoogleProvider();
+    const result = await signInWithPopup(firebaseAuth, provider);
+    
+    console.log("Google Sign-In successful:", result.user.email);
+    return result.user;
+  } catch (error) {
+    // Handle specific error codes
+    const firebaseError = error as { code?: string };
+    if (firebaseError.code === "auth/popup-closed-by-user") {
+      throw new Error("Login dibatalkan oleh pengguna");
+    } else if (firebaseError.code === "auth/popup-blocked") {
+      throw new Error("Popup diblokir oleh browser. Izinkan popup untuk login.");
+    } else if (firebaseError.code === "auth/cancelled-popup-request") {
+      throw new Error("Permintaan login dibatalkan");
     }
+    
+    console.error("Google Sign-In error:", error);
+    throw error;
+  }
+}
 
-    // Setup auth state listener
-    const unsubscribe = onAuthStateChanged(
-      firebaseAuth,
-      async (user) => {
-        try {
-          if (user) {
-            // User sudah login (anonymous atau lainnya)
-            console.log("Firebase Auth: User authenticated", user.uid);
-            authInitialized = true;
-            unsubscribe();
-            resolve();
-          } else {
-            // User belum login, sign in anonymously
-            console.log("Firebase Auth: Signing in anonymously...");
-            await signInAnonymously(firebaseAuth);
-            // onAuthStateChanged akan dipanggil lagi setelah sign in berhasil
-          }
-        } catch (error) {
-          console.error("Firebase Auth error:", error);
-          unsubscribe();
-          reject(error);
-        }
-      },
-      (error) => {
-        console.error("Firebase Auth state change error:", error);
-        unsubscribe();
-        reject(error);
-      }
-    );
-  });
+/**
+ * Sign out dari Firebase
+ */
+export async function signOut(): Promise<void> {
+  const firebaseAuth = getFirebaseAuth();
 
-  return authPromise;
+  if (!firebaseAuth) {
+    throw new Error("Firebase Auth not available");
+  }
+
+  try {
+    await firebaseSignOut(firebaseAuth);
+    console.log("Sign out successful");
+  } catch (error) {
+    console.error("Sign out error:", error);
+    throw error;
+  }
+}
+
+/**
+ * Subscribe ke perubahan auth state
+ * 
+ * @param callback - Function yang dipanggil ketika auth state berubah
+ * @returns Unsubscribe function
+ */
+export function onAuthStateChange(
+  callback: (user: User | null) => void
+): () => void {
+  const firebaseAuth = getFirebaseAuth();
+
+  if (!firebaseAuth) {
+    callback(null);
+    return () => {};
+  }
+
+  return onAuthStateChanged(firebaseAuth, callback);
 }
 
 /**
@@ -163,13 +192,4 @@ export function isFirebaseConfigured(): boolean {
     firebaseConfig.databaseURL &&
     firebaseConfig.projectId
   );
-}
-
-/**
- * Mengecek apakah Anonymous Authentication diaktifkan
- * Note: Ini hanya mengecek konfigurasi, bukan provider Firebase
- */
-export function isAuthRequired(): boolean {
-  // Jika ada authDomain, kemungkinan Auth diperlukan
-  return !!firebaseConfig.authDomain;
 }

@@ -30,6 +30,13 @@ const modeStyles = {
     accent: "bg-rose-600",
     text: "text-rose-700",
   },
+  UNKNOWN: {
+    banner: "border-slate-200 bg-slate-50",
+    border: "border-slate-300",
+    badge: "bg-slate-100 text-slate-700",
+    accent: "bg-slate-500",
+    text: "text-slate-700",
+  },
 };
 
 export default function CapacityCard({

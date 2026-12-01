@@ -1,4 +1,4 @@
-export type SensorMode = "SAFE" | "WARNING" | "DANGER";
+export type SensorMode = "SAFE" | "WARNING" | "DANGER" | "UNKNOWN";
 
 export interface SensorData {
   capacityPercent: number;
@@ -23,7 +23,7 @@ export interface FirebaseSensorData {
 /**
  * Status koneksi Firebase
  */
-export type ConnectionStatus = "DEMO" | "CONNECTED" | "DISCONNECTED" | "NO_DATA";
+export type ConnectionStatus = "DEMO" | "CONNECTED" | "DISCONNECTED" | "NO_DATA" | "PERMISSION_DENIED";
 
 /**
  * Data sumber untuk dashboard
